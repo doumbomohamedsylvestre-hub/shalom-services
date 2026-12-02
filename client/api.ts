@@ -74,8 +74,13 @@ export function setMockActor(name: string) {
 // the browser share, and restore them when this module loads.
 // v2: repairs and inquiries no longer ship sample records; the v1 copy still
 // holds them, so it is dropped on load.
-const DEMO_STORE_KEY = "shalom-demo-store:v2";
-const OLD_DEMO_STORE_KEYS = ["shalom-demo-store:v1"];
+// v3: v2 copies could hold samples saved by a tab open across the deploy
+// (see DATA_VERSION in client/mock/data.ts), so they are dropped too.
+const DEMO_STORE_KEY = "shalom-demo-store:v3";
+const OLD_DEMO_STORE_KEYS = ["shalom-demo-store:v1", "shalom-demo-store:v2"];
+const DEMO_DATA_VERSION = 3;
+/** False in a tab still running an older demo data module: it must not read or write the store. */
+const demoDataCurrent = () => db.DATA_VERSION === DEMO_DATA_VERSION;
 const DEMO_COLLECTIONS = {
   repairs: db.repairs,
   customers: db.customers,
@@ -89,7 +94,7 @@ type DemoSnapshot = { [K in keyof typeof DEMO_COLLECTIONS]?: unknown[] } & {
 };
 
 function restoreDemoStore() {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || !demoDataCurrent()) return;
   try {
     for (const key of OLD_DEMO_STORE_KEYS) window.localStorage.removeItem(key);
     const raw = window.localStorage.getItem(DEMO_STORE_KEY);
@@ -107,7 +112,7 @@ function restoreDemoStore() {
 
 /** Saves the demo collections so other tabs (print pages) and reloads see them. */
 export function saveDemoStore() {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || !demoDataCurrent()) return;
   try {
     const snap: DemoSnapshot = { ...DEMO_COLLECTIONS, generator: db.generatorState.get() };
     window.localStorage.setItem(DEMO_STORE_KEY, JSON.stringify(snap));

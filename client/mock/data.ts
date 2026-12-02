@@ -232,6 +232,14 @@ const METHODS: PaymentMethod[] = ["cash", "cash", "cash", "orange_money", "orang
 // sample record shows up in the Atelier badges, lists or reports.
 export const repairs: Repair[] = [];
 
+/**
+ * Version of this module's sample data. client/api.ts saves the demo store only
+ * when it matches: a tab left open across a deploy can load the new api.ts next
+ * to the old, already-loaded copy of this module (still full of samples), and
+ * must not save those samples under the new storage key.
+ */
+export const DATA_VERSION: number = 3;
+
 export const sales: Sale[] = Array.from({ length: 36 }, (_, i) => {
   const items = Array.from({ length: int(1, 3) }, () => pick(products.filter((p) => p.kind !== "part")));
   const lines: LineItem[] = items.map((p) => ({
