@@ -15,7 +15,7 @@ export default function ReceiptPrint() {
   const v = sale.data;
   const s = settings.data;
   return (
-    <PrintFrame format="thermal" ready={!!v && !!s}>
+    <PrintFrame format="thermal" ready={!!v && !!s} error={sale.error ?? settings.error}>
       {v && s && (
         <div className="flex flex-col gap-1">
           <ThermalHeader settings={s} />

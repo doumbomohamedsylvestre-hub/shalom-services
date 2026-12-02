@@ -2,6 +2,7 @@
 
 import { type QueryKey, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { saveDemoStore } from "@/client/api";
 
 /**
  * useMutation + the app's feedback convention: a French success toast,
@@ -18,6 +19,7 @@ export function useAppMutation<TVars, TData>(opts: {
   return useMutation({
     mutationFn: opts.fn,
     onSuccess: (data, vars) => {
+      saveDemoStore();
       for (const key of opts.invalidate ?? []) qc.invalidateQueries({ queryKey: key });
       if (opts.success) toast.success(typeof opts.success === "function" ? opts.success(data, vars) : opts.success);
       opts.onSuccess?.(data, vars);

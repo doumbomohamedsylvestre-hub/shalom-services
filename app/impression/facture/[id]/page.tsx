@@ -15,7 +15,7 @@ export default function InvoicePrint() {
   const r = repair.data;
   const s = settings.data;
   return (
-    <PrintFrame format="a4" ready={!!r && !!s}>
+    <PrintFrame format="a4" ready={!!r && !!s} error={repair.error ?? settings.error}>
       {r && s && (
         <div className="flex flex-col gap-8">
           <ShopHeaderA4 settings={s} title="Facture" number={`${s.prefixes.invoice}-${r.code.slice(3)}`} date={formatDate(r.updatedAt)} />

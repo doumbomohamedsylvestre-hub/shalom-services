@@ -16,7 +16,7 @@ export default function TicketPrint() {
   const r = repair.data;
   const s = settings.data;
   return (
-    <PrintFrame format="thermal" ready={!!r && !!s}>
+    <PrintFrame format="thermal" ready={!!r && !!s} error={repair.error ?? settings.error}>
       {r && s && (
         <div className="flex flex-col gap-1">
           <ThermalHeader settings={s} />

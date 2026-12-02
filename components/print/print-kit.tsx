@@ -14,11 +14,14 @@ import { formatPhone, formatXOF } from "@/shared/format";
 export function PrintFrame({
   format,
   ready,
+  error,
   autoPrint = true,
   children,
 }: {
   format: "thermal" | "a4";
   ready: boolean;
+  /** Load failure (e.g. unknown id): shown instead of an endless skeleton. */
+  error?: unknown;
   autoPrint?: boolean;
   children: React.ReactNode;
 }) {
@@ -49,7 +52,19 @@ export function PrintFrame({
             : "min-h-[297mm] w-[210mm] max-w-full p-[14mm] text-[13px] print:min-h-0 print:w-auto print:p-0",
         )}
       >
-        {ready ? children : <Skeleton className="h-96 w-full" />}
+        {ready ? (
+          children
+        ) : error ? (
+          <div role="alert" className="flex flex-col gap-1 py-10 text-center font-sans text-sm">
+            <p className="font-semibold">Document introuvable.</p>
+            <p className="text-neutral-600">
+              {error instanceof Error ? error.message : "Impossible de charger ce document."} Fermez cet onglet et
+              relancez l&apos;impression depuis le tableau de bord.
+            </p>
+          </div>
+        ) : (
+          <Skeleton className="h-96 w-full" />
+        )}
       </div>
     </>
   );

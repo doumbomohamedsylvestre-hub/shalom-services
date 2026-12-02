@@ -67,6 +67,53 @@ export function setMockActor(name: string) {
   ACTOR = name;
 }
 
+// ── Demo store persistence
+// The demo collections live in this tab's memory. Print pages open in a new tab
+// (a fresh copy of the demo data), so anything created here would be missing
+// there. Mirror the mutable collections into localStorage, which all tabs of
+// the browser share, and restore them when this module loads.
+const DEMO_STORE_KEY = "shalom-demo-store:v1";
+const DEMO_COLLECTIONS = {
+  repairs: db.repairs,
+  customers: db.customers,
+  inquiries: db.inquiries,
+  products: db.products,
+  movements: db.movements,
+  audit: db.audit,
+} satisfies Record<string, unknown[]>;
+type DemoSnapshot = { [K in keyof typeof DEMO_COLLECTIONS]?: unknown[] } & {
+  generator?: { idCounter: number; seed: number };
+};
+
+function restoreDemoStore() {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem(DEMO_STORE_KEY);
+    if (!raw) return;
+    const snap = JSON.parse(raw) as DemoSnapshot;
+    for (const [name, target] of Object.entries(DEMO_COLLECTIONS)) {
+      const saved = snap[name as keyof typeof DEMO_COLLECTIONS];
+      if (Array.isArray(saved)) (target as unknown[]).splice(0, target.length, ...saved);
+    }
+    if (snap.generator) db.generatorState.set(snap.generator);
+  } catch {
+    // Unreadable or blocked storage: keep the built-in demo data.
+  }
+}
+
+/** Saves the demo collections so other tabs (print pages) and reloads see them. */
+export function saveDemoStore() {
+  if (typeof window === "undefined") return;
+  try {
+    const snap: DemoSnapshot = { ...DEMO_COLLECTIONS, generator: db.generatorState.get() };
+    window.localStorage.setItem(DEMO_STORE_KEY, JSON.stringify(snap));
+  } catch {
+    // Storage full or blocked: the data stays in this tab only.
+  }
+}
+
+restoreDemoStore();
+
 function findRepair(id: string) {
   const r = db.repairs.find((x) => x.id === id);
   if (!r) throw new ApiError("NOT_FOUND", "Réparation introuvable.");

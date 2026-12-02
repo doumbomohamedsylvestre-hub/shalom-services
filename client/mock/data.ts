@@ -36,6 +36,14 @@ const NOW = Date.now();
 const ago = (hours: number) => new Date(NOW - hours * 3600_000).toISOString();
 let idCounter = 1000;
 export const newId = (prefix: string) => `${prefix}_${(idCounter++).toString(36)}`;
+/** Generator state, so a store restored from storage keeps issuing fresh ids and codes. */
+export const generatorState = {
+  get: () => ({ idCounter, seed }),
+  set: (state: { idCounter: number; seed: number }) => {
+    idCounter = Math.max(idCounter, state.idCounter);
+    seed = state.seed;
+  },
+};
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
 export const newCode = () => `SS-${Array.from({ length: 6 }, () => pick(CODE_CHARS.split(""))).join("")}`;
 
