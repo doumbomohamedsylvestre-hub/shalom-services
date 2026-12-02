@@ -20,12 +20,16 @@ export const useSubmitInquiry = () =>
 export const useDashboardSummary = () => useQuery({ queryKey: qk.summary, queryFn: api.getDashboardSummary });
 
 // ── Repairs
-const repairKeys = [qk.repairs.all, qk.summary, qk.customers.all];
+const repairKeys = [qk.repairs.all, qk.summary, qk.customers.all, qk.audit];
 export const useRepairs = (f: RepairFilters) => useQuery({ queryKey: qk.repairs.list(f), queryFn: () => api.listRepairs(f) });
 export const useRepair = (id: string) => useQuery({ queryKey: qk.repairs.detail(id), queryFn: () => api.getRepair(id) });
 
 export const useCreateRepair = () =>
-  useAppMutation({ fn: api.createRepair, invalidate: repairKeys, success: (r) => `Ticket ${r.code} créé.` });
+  useAppMutation({
+    fn: api.createRepair,
+    invalidate: [...repairKeys, qk.products.all, qk.movements.all, qk.reports.all],
+    success: (r) => `Ticket ${r.code} créé.`,
+  });
 export const useClaimRepair = () =>
   useAppMutation({
     fn: (v: { id: string; technician: { id: string; name: string } }) => api.claimRepair(v.id, v.technician),
@@ -53,13 +57,13 @@ export const useUpdateDiagnosis = () =>
 export const useAddRepairLine = () =>
   useAppMutation({
     fn: (v: { id: string; line: Parameters<typeof api.addRepairLine>[1] }) => api.addRepairLine(v.id, v.line),
-    invalidate: [qk.repairs.all, qk.products.all, qk.movements.all],
+    invalidate: [qk.repairs.all, qk.products.all, qk.movements.all, qk.summary, qk.reports.all, qk.audit],
     success: "Ligne ajoutée.",
   });
 export const useRemoveRepairLine = () =>
   useAppMutation({
     fn: (v: { id: string; lineId: string }) => api.removeRepairLine(v.id, v.lineId),
-    invalidate: [qk.repairs.all, qk.products.all, qk.movements.all],
+    invalidate: [qk.repairs.all, qk.products.all, qk.movements.all, qk.summary, qk.reports.all, qk.audit],
     success: "Ligne retirée.",
   });
 export const useRecordRepairPayment = () =>
@@ -101,8 +105,16 @@ export const useAdjustStock = () =>
 export const useReceiveStock = () =>
   useAppMutation({
     fn: api.receiveStock,
-    invalidate: [qk.products.all, qk.movements.all, qk.suppliers, qk.summary, qk.reports.all, qk.audit],
+    invalidate: [qk.products.all, qk.movements.all, qk.suppliers, qk.receipts, qk.summary, qk.reports.all, qk.audit],
     success: "Réception enregistrée, stock et coûts mis à jour.",
+  });
+export const useReceipts = (opts?: { enabled?: boolean }) =>
+  useQuery({ queryKey: qk.receipts, queryFn: api.listReceipts, enabled: opts?.enabled });
+export const useVoidReceipt = () =>
+  useAppMutation({
+    fn: (v: { id: string; reason: string }) => api.voidReceipt(v.id, v.reason),
+    invalidate: [qk.receipts, qk.products.all, qk.movements.all, qk.suppliers, qk.summary, qk.reports.all, qk.audit],
+    success: "Réception annulée, stock retiré.",
   });
 export const useMovements = (productId?: string) =>
   useQuery({ queryKey: qk.movements.list(productId), queryFn: () => api.listMovements(productId) });

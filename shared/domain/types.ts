@@ -120,6 +120,8 @@ export type Repair = {
   payments: Payment[];
   events: RepairStatusEvent[];
   estimatedReadyAt?: ISODate;
+  /** Sequential invoice number, assigned when the device is picked up. */
+  invoiceNumber?: string;
   createdAt: ISODate;
   updatedAt: ISODate;
 };
@@ -174,6 +176,18 @@ export type StockMovement = {
   by: string;
   at: ISODate;
   reason?: string;
+};
+
+export type StockReceipt = {
+  id: ID;
+  supplier: Pick<Supplier, "id" | "name">;
+  lines: { productId: ID; productName: string; qty: number; unitCost: XOF }[];
+  totalCost: XOF;
+  amountPaid: XOF;
+  note?: string;
+  by: string;
+  at: ISODate;
+  voided?: { at: ISODate; by: string; reason: string };
 };
 
 export type Sale = {

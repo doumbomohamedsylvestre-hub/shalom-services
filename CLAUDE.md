@@ -24,9 +24,17 @@ npm run db:generate    # drizzle-kit generate -> drizzle/<UTC timestamp>_<name>/
 npm run db:migrate     # apply migrations to DATABASE_URL_UNPOOLED from .env.local
 npm run db:seed        # idempotent: branch, first admin, settings, services, categories (+ SEED_STAFF_PASSWORD / SEED_SAMPLE_CATALOG=1 dev samples)
 npm run db:studio
+
+npm test                 # Vitest unit tests (pure rules, no database)
+npm run test:integration # Vitest service-layer tests against the Neon "test" branch (.env.test.local)
+npm run test:e2e         # builds into .next-e2e, then Playwright flows on :3100 against the "test" branch
 ```
 
-There are no tests yet. The plan specifies Vitest for service-layer rules and Playwright for core flows.
+Tests:
+- `tests/unit`: money, weighted average cost, status machine, permissions, schemas, report periods. No env needed.
+- `tests/integration`: real services in transactions (stock invariants, oversell under concurrency, voids, repair flow, technician scope). Needs `.env.test.local` (gitignored) pointing at the Neon branch `test` (br-dawn-cake-bblk2rkd, child of `dev`). Never point it at `dev` or `main`.
+- `tests/e2e`: login, intake → repair → payment → pickup → public tracking, counter sale + receipt, inquiry → ticket. `global-setup.ts` creates fresh accounts per run on the test branch.
+- This machine has a broken IPv6 route to Neon: the db client prefers IPv4 outside production (`server/db/client.ts`), and one-off scripts may need `NODE_OPTIONS=--dns-result-order=ipv4first`.
 
 For agent-driven migrations, prefer `npx drizzle-kit generate --name <name> --output json`, with `--explain` for a dry run. Note that `migrate` does not accept `--output`.
 
@@ -54,19 +62,20 @@ There is no `src/` directory. `@/*` maps to the repo root.
   - `server/services/*` is the only place for business logic and authorization. Each service function takes the session, checks permissions (`assertCan`), validates with the shared Zod schema, runs in a transaction, and writes `audit_log` (`_shared.ts` → `audit()`) for money/stock/settings/staff changes. Route handlers under `app/api/*` only call `requireSession()` + a service inside `handle()`; pages never touch `db`.
   - Stock changes go through `moveStock()` (`inventory.ts`): ledger row + `qty_on_hand` in one transaction, guarded so stock never goes below 0; lock rows first with `lockProducts()`. Sale prices come from the catalogue, never the client; a lower price is a discount (recorded with who gave it). Sale numbers come from `document_counters` (gap-free).
 - `shared/`: code imported by both server and client. `shared/auth/permissions.ts` is the **single role → permission map** (admin / reception / technician plus domain statements such as `repair:claim` and `payment:void`). It drives the admin plugin, the client (`lib/auth-client.ts`), and later `assertCan`. Change permissions here only.
+- `server/storage.ts`: Neon object storage (S3 API) for service images. The browser compresses (`client/compress-image.ts`), gets a 5-minute presigned PUT from `/api/uploads/service-image`, uploads directly, and the service row stores the public URL. Env: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `STORAGE_BUCKET` (a `public_read` bucket per Neon branch). `next.config.ts` allows those hosts in `images.remotePatterns`.
 - `scripts/`:
   - `migrate-on-deploy.mjs` runs inside `npm run build`. It migrates only on Vercel: always in production, and in preview only if `MIGRATE_ON_PREVIEW=1`.
   - `seed.ts` runs via `tsx`. It imports server modules dynamically *after* `loadEnvConfig`, because the db client reads env at import time.
 
-## Front end (partly integrated)
+## Front end (fully integrated)
 
-The whole UI runs on an in-memory demo store, so it can be integrated by swapping one layer:
+Every screen reads and writes the database through one client layer:
 - **Routes:**
   - `app/(public)`: French site with Accueil, `services`, `a-propos`, `contact`, `devis` and `suivi`.
   - `app/connexion`: login page.
   - `app/(dashboard)/tableau-de-bord/*`: the back office.
   - `app/impression/*`: print layouts (80mm `ticket`/`recu`, A4 `devis`/`facture`).
-- **Data flow:** screens → `client/hooks/index.ts` (TanStack Query hooks; mutations go through `useAppMutation`, which shows the French toast and invalidates `client/query-keys.ts` roots) → `client/api.ts` → `client/http.ts` → `app/api/*` for the **live** modules (staff, settings + services, customers, stock, suppliers, sales, expenses, audit log, dashboard boutique figures), or `client/mock/data.ts` for the **still-demo** ones (repairs, inquiries, public tracking, reports). **Integration = rewrite the bodies in `client/api.ts`** to call the route handlers through `client/http.ts`. Signatures, hooks and screens stay as they are. Only `client/api.ts` may import the mock store.
+- **Data flow:** screens → `client/hooks/index.ts` (TanStack Query hooks; mutations go through `useAppMutation`, which shows the French toast and invalidates `client/query-keys.ts` roots) → `client/api.ts` → `client/http.ts` → `app/api/*` → `server/services/*`. There is no demo store any more. Public endpoints (no session) live under `app/api/public/*` (inquiry forms, tracking) and are protected by the honeypot and the per-IP limit in `public_rate_limits`.
 - **Public pages** read data through `lib/public-content.ts` (`"use cache"` + `cacheTag("settings" | "services")`), straight from `server/services/settings.ts`. Admin edits call `revalidateTag(tag, { expire: 0 })`.
 - **Auth (live, integrated):**
   - `proxy.ts` does an optimistic cookie check on `/tableau-de-bord` and `/impression` (→ `/connexion?next=…`). The real check is `requireStaffPage()` in the dashboard and print layouts, and `requireSession()` + `assertCan()` in every API handler (`server/auth/session.ts`).
@@ -89,7 +98,8 @@ The whole UI runs on an in-memory demo store, so it can be integrated by swappin
   - Never read `Date`/`Date.now()` in render; use `useNow()` (`client/use-now.ts`) or `useIsClient()`.
   - Client hooks reading the URL (`useSearchParams`, `usePathname` in dynamic routes) need a `<Suspense>` boundary. The dashboard layout already wraps everything in one.
 - **Layout:** responsive grids start with `grid-cols-1` (`minmax(0,1fr)`). Without it, long truncated rows overflow on phones.
-- **Demo-only bits to remove at integration:** the "Démo" tracking autofill (`components/site/tracking.tsx`) and the placeholder phone numbers in `client/mock/data.ts` settings. Records the mock store still creates are stamped with the signed-in user's name (`setMockActor`).
+- **Repairs** (`server/services/repairs.ts`): the status machine is `shared/domain/repair-flow.ts`, enforced server-side. Technicians only see the unclaimed queue and their own tickets, must claim before changing anything, and cannot record quote decisions or hand a device over. Parts leave stock at their frozen average cost; removed lines are soft-deleted and restocked. Pickup requires a zero balance and assigns a sequential invoice number (`document_counters`).
+- **Reports** (`server/services/reports.ts`) are computed from payments, sale/repair lines, expenses and status events; definitions are in the file header.
 
 ## Design: premium, Apple-inspired
 
