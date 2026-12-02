@@ -9,12 +9,9 @@ import type {
   ExpenseCategory,
   Inquiry,
   LineItem,
-  Payment,
   PaymentMethod,
   Product,
   Repair,
-  RepairStatus,
-  RepairStatusEvent,
   Sale,
   Service,
   ShopSettings,
@@ -168,7 +165,6 @@ export const staff: StaffUser[] = [
   { id: "usr_tech2", name: "Seydou Keïta", username: "seydou", role: "technician", banned: false, createdAt: ago(24 * 60), lastSeenAt: ago(3) },
   { id: "usr_tech3", name: "Oumar Sangaré", username: "oumar", role: "technician", banned: true, createdAt: ago(24 * 200), lastSeenAt: ago(24 * 40) },
 ];
-const techs = staff.filter((u) => u.role === "technician" && !u.banned);
 
 const FIRST = ["Mamadou", "Fatoumata", "Bakary", "Awa", "Adama", "Kadiatou", "Souleymane", "Mariam", "Boubacar", "Oumou", "Cheick", "Hawa", "Drissa", "Assétou", "Lassina", "Rokia", "Yacouba", "Djeneba", "Modibo", "Salimata"];
 const LAST = ["Traoré", "Coulibaly", "Diarra", "Keïta", "Konaté", "Sidibé", "Touré", "Dembélé", "Camara", "Sangaré", "Maïga", "Diallo", "Cissé", "Doumbia"];
@@ -230,109 +226,11 @@ export const suppliers: Supplier[] = [
   { id: "sup_4", name: "Accessoires Express", phone: "+22379000004", receiptsCount: 6, lastReceiptAt: ago(24 * 7) },
 ];
 
-const DEVICES: [string, string][] = [
-  ["Apple", "iPhone 11"], ["Apple", "iPhone 12"], ["Apple", "iPhone 13 Pro"], ["Apple", "iPhone XR"],
-  ["Samsung", "Galaxy A14"], ["Samsung", "Galaxy A34"], ["Samsung", "Galaxy S21"],
-  ["Tecno", "Spark 10"], ["Tecno", "Camon 20"], ["Infinix", "Hot 30"], ["Itel", "A70"], ["Xiaomi", "Redmi Note 12"],
-];
-const FAULTS: [string, string, number][] = [
-  ["Écran cassé, tactile ne répond plus en bas", "Remplacement d'écran", 35000],
-  ["Batterie se vide en 2 heures, chauffe", "Remplacement de batterie", 18000],
-  ["Ne charge plus, câble doit être tenu", "Remplacement connecteur de charge", 9000],
-  ["Téléphone tombé dans l'eau, ne s'allume plus", "Diagnostic + nettoyage carte mère", 15000],
-  ["Bloqué sur le logo au démarrage", "Réinstallation logiciel", 7500],
-  ["Pas de son pendant les appels", "Remplacement haut-parleur", 8000],
-  ["Caméra arrière floue", "Remplacement caméra arrière", 22000],
-];
-const COLORS = ["Noir", "Bleu", "Blanc", "Vert", "Violet", "Or"];
 const METHODS: PaymentMethod[] = ["cash", "cash", "cash", "orange_money", "orange_money", "moov_money"];
 
-function buildEvents(path: RepairStatus[], start: number, techName: string): RepairStatusEvent[] {
-  let t = start;
-  return path.map((to, i) => {
-    const ev: RepairStatusEvent = {
-      id: newId("evt"),
-      from: i === 0 ? null : path[i - 1]!,
-      to,
-      by: i === 0 ? "Aïssata Coulibaly" : ["quote_sent", "approved", "refused", "picked_up"].includes(to) ? "Aïssata Coulibaly" : techName,
-      at: ago(t),
-      note: to === "quote_sent" ? "Devis envoyé par WhatsApp." : undefined,
-    };
-    t = Math.max(0.2, t - rand() * 8 - 1);
-    return ev;
-  });
-}
-
-const STATUS_PATHS: { mode: "fixed" | "quote"; path: RepairStatus[] }[] = [
-  { mode: "fixed", path: ["received"] },
-  { mode: "fixed", path: ["received", "in_repair"] },
-  { mode: "fixed", path: ["received", "in_repair", "ready"] },
-  { mode: "fixed", path: ["received", "in_repair", "ready", "picked_up"] },
-  { mode: "fixed", path: ["received", "in_repair", "ready", "picked_up"] },
-  { mode: "quote", path: ["received"] },
-  { mode: "quote", path: ["received", "diagnosing"] },
-  { mode: "quote", path: ["received", "diagnosing", "quote_sent"] },
-  { mode: "quote", path: ["received", "diagnosing", "quote_sent", "approved", "in_repair"] },
-  { mode: "quote", path: ["received", "diagnosing", "quote_sent", "approved", "waiting_parts"] },
-  { mode: "quote", path: ["received", "diagnosing", "quote_sent", "approved", "in_repair", "ready"] },
-  { mode: "quote", path: ["received", "diagnosing", "quote_sent", "approved", "in_repair", "ready", "picked_up"] },
-  { mode: "quote", path: ["received", "diagnosing", "quote_sent", "refused", "returned_unrepaired"] },
-  { mode: "quote", path: ["received", "diagnosing", "unrepairable"] },
-];
-
-export const repairs: Repair[] = Array.from({ length: 42 }, (_, i) => {
-  const customer = customers[i % customers.length]!;
-  const [brand, model] = pick(DEVICES);
-  const [fault, service, price] = pick(FAULTS);
-  const { mode, path } = STATUS_PATHS[i % STATUS_PATHS.length]!;
-  const status = path[path.length - 1]!;
-  const unclaimed = (status === "received" || status === "diagnosing") && i % 3 === 0;
-  const tech = unclaimed ? undefined : pick(techs);
-  const start = i < 8 ? int(2, 30) : int(30, 24 * 40);
-  const hasQuote = mode === "fixed" || path.includes("quote_sent");
-  const lines: LineItem[] = hasQuote
-    ? [
-        { id: newId("lin"), kind: "service", refId: "svc_x", label: service, qty: 1, unitPrice: round(price * (0.85 + rand() * 0.4)), discount: i % 9 === 0 ? 2000 : 0, discountBy: i % 9 === 0 ? "Aïssata Coulibaly" : undefined },
-      ]
-    : [];
-  const total = lines.reduce((s, l) => s + l.qty * l.unitPrice - l.discount, 0);
-  const payments: Payment[] = [];
-  if (i % 4 === 0 && total > 0) {
-    payments.push({ id: newId("pay"), amount: round(total * 0.3, 1000), method: "cash", kind: "deposit", receivedBy: "Aïssata Coulibaly", at: ago(start) });
-  }
-  if (status === "picked_up") {
-    const paid = payments.reduce((s, p) => s + p.amount, 0);
-    payments.push({ id: newId("pay"), amount: total - paid, method: pick(METHODS), kind: "payment", receivedBy: "Aïssata Coulibaly", at: ago(Math.max(0.5, start - 20)) });
-  }
-  const events = buildEvents(path, start, tech?.name ?? "Ibrahim Diarra");
-  return {
-    id: `rep_${i + 1}`,
-    code: newCode(),
-    customer: { id: customer.id, name: customer.name, phone: customer.phone },
-    device: { brand, model, color: pick(COLORS), imei: i % 3 === 0 ? `35${int(1000000, 9999999)}${int(100000, 999999)}` : undefined },
-    fault,
-    conditionNotes: i % 2 === 0 ? "Rayures légères sur la coque arrière." : undefined,
-    accessories: i % 5 === 0 ? "Coque laissée avec l'appareil" : undefined,
-    diagnosis: path.includes("quote_sent") || status === "unrepairable" ? `Constat : ${service.toLowerCase()} nécessaire.` : undefined,
-    mode,
-    status,
-    technician: tech ? { id: tech.id, name: tech.name } : undefined,
-    lines,
-    payments,
-    events,
-    estimatedReadyAt: ["picked_up", "cancelled", "returned_unrepaired", "unrepairable"].includes(status)
-      ? undefined
-      : new Date(NOW + (i % 5 === 0 ? -1 : 1) * int(2, 48) * 3600_000).toISOString(),
-    createdAt: events[0]!.at,
-    updatedAt: events[events.length - 1]!.at,
-  };
-});
-
-for (const c of customers) {
-  const mine = repairs.filter((r) => r.customer.id === c.id);
-  c.repairsCount = mine.length;
-  c.totalSpent = mine.flatMap((r) => r.payments).reduce((s, p) => s + p.amount, 0);
-}
+// Repairs and inquiries start empty: the shop enters its real ones, and no
+// sample record shows up in the Atelier badges, lists or reports.
+export const repairs: Repair[] = [];
 
 export const sales: Sale[] = Array.from({ length: 36 }, (_, i) => {
   const items = Array.from({ length: int(1, 3) }, () => pick(products.filter((p) => p.kind !== "part")));
@@ -389,26 +287,17 @@ export const expenses: Expense[] = [
     voided: i === 7 ? { at: ago(e.day * 24 - 2), by: "Moussa Traoré", reason: "Montant erroné." } : undefined,
   }));
 
-export const inquiries: Inquiry[] = [
-  { id: "inq_1", type: "quote", name: "Kadiatou Maïga", phone: "+22376112233", device: "iPhone 12", message: "Bonjour, mon écran est fissuré et il y a des lignes vertes. Combien pour le changer ?", status: "new", createdAt: ago(0.6) },
-  { id: "inq_2", type: "repair", name: "Adama Cissé", phone: "+22366445566", device: "Samsung A34", message: "Le téléphone ne charge plus depuis hier. Je peux passer cet après-midi ?", status: "new", createdAt: ago(2.5) },
-  { id: "inq_3", type: "contact", name: "Rokia Dembélé", phone: "+22379887766", message: "Est-ce que vous vendez des coques pour Tecno Camon 20 ?", status: "contacted", createdAt: ago(20) },
-  { id: "inq_4", type: "quote", name: "Yacouba Touré", phone: "+22370998877", device: "Infinix Hot 30", message: "Batterie qui gonfle, le dos se décolle.", status: "converted", convertedRepairCode: repairs[3]!.code, createdAt: ago(48) },
-  { id: "inq_5", type: "repair", name: "Hawa Konaté", phone: "+22365123987", device: "iPhone XR", message: "Face ID ne fonctionne plus après une chute.", status: "new", createdAt: ago(5) },
-  { id: "inq_6", type: "contact", name: "Drissa Camara", phone: "+22377665544", message: "Vous êtes ouverts le dimanche ?", status: "closed", createdAt: ago(96) },
-];
+export const inquiries: Inquiry[] = [];
 
 export const movements: StockMovement[] = products.slice(0, 14).flatMap((p, i) => [
   { id: newId("mov"), productId: p.id, productName: p.name, type: "receipt" as const, qtyDelta: int(5, 20), unitCost: p.avgCost, ref: `Réception ${suppliers[i % suppliers.length]!.name}`, by: "Moussa Traoré", at: ago(24 * int(5, 30)) },
-  { id: newId("mov"), productId: p.id, productName: p.name, type: (p.kind === "part" ? "repair_use" : "sale") as StockMovement["type"], qtyDelta: -int(1, 3), unitCost: p.avgCost, ref: p.kind === "part" ? repairs[i]!.code : sales[i]!.number, by: "Ibrahim Diarra", at: ago(24 * int(0, 4)) },
+  { id: newId("mov"), productId: p.id, productName: p.name, type: "sale" as const, qtyDelta: -int(1, 3), unitCost: p.avgCost, ref: sales[i]!.number, by: "Ibrahim Diarra", at: ago(24 * int(0, 4)) },
   ...(i % 5 === 0 ? [{ id: newId("mov"), productId: p.id, productName: p.name, type: "adjustment" as const, qtyDelta: -1, unitCost: p.avgCost, by: "Moussa Traoré", at: ago(24 * 2), reason: "Pièce défectueuse à la réception" }] : []),
 ]).sort((a, b) => b.at.localeCompare(a.at));
 
 export const audit: AuditEntry[] = [
   { id: "aud_1", actor: "Moussa Traoré", action: "void", entity: "Vente", entityRef: sales[5]!.number, summary: "Vente annulée : erreur de saisie.", at: ago(85) },
-  { id: "aud_2", actor: "Aïssata Coulibaly", action: "create", entity: "Paiement", entityRef: repairs[3]!.code, summary: "Paiement de 12 000 FCFA (Orange Money).", at: ago(3) },
   { id: "aud_3", actor: "Moussa Traoré", action: "adjust", entity: "Stock", entityRef: "ECR-IP11", summary: "Ajustement −1 : pièce défectueuse.", at: ago(48) },
-  { id: "aud_4", actor: "Aïssata Coulibaly", action: "discount", entity: "Réparation", entityRef: repairs[9]!.code, summary: "Remise de 2 000 FCFA accordée.", at: ago(30) },
   { id: "aud_5", actor: "Moussa Traoré", action: "ban", entity: "Utilisateur", entityRef: "oumar", summary: "Compte désactivé.", at: ago(24 * 40) },
   { id: "aud_6", actor: "Moussa Traoré", action: "void", entity: "Dépense", entityRef: expenses[7]!.id, summary: "Dépense annulée : montant erroné.", at: ago(24 * 9) },
 ];

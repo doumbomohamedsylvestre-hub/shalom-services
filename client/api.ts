@@ -72,7 +72,10 @@ export function setMockActor(name: string) {
 // (a fresh copy of the demo data), so anything created here would be missing
 // there. Mirror the mutable collections into localStorage, which all tabs of
 // the browser share, and restore them when this module loads.
-const DEMO_STORE_KEY = "shalom-demo-store:v1";
+// v2: repairs and inquiries no longer ship sample records; the v1 copy still
+// holds them, so it is dropped on load.
+const DEMO_STORE_KEY = "shalom-demo-store:v2";
+const OLD_DEMO_STORE_KEYS = ["shalom-demo-store:v1"];
 const DEMO_COLLECTIONS = {
   repairs: db.repairs,
   customers: db.customers,
@@ -88,6 +91,7 @@ type DemoSnapshot = { [K in keyof typeof DEMO_COLLECTIONS]?: unknown[] } & {
 function restoreDemoStore() {
   if (typeof window === "undefined") return;
   try {
+    for (const key of OLD_DEMO_STORE_KEYS) window.localStorage.removeItem(key);
     const raw = window.localStorage.getItem(DEMO_STORE_KEY);
     if (!raw) return;
     const snap = JSON.parse(raw) as DemoSnapshot;
@@ -484,51 +488,21 @@ export async function getReport(range: ReportRange): Promise<ReportData> {
     if (unit === "month") d.setMonth(d.getMonth() - (buckets - 1 - i));
     return new Intl.DateTimeFormat("fr-FR", unit === "month" ? { month: "short" } : { day: "numeric", month: "short" }).format(d);
   };
-  const scale = unit === "day" ? 1 : unit === "week" ? 7 : 30;
-  let s = 7;
-  const r = () => ((s = (s * 9301 + 49297) % 233280), s / 233280);
-  const revenue = Array.from({ length: buckets }, (_, i) => ({
-    label: label(i),
-    repairs: Math.round((45000 + r() * 70000) * scale / 500) * 500,
-    sales: Math.round((15000 + r() * 40000) * scale / 500) * 500,
-  }));
-  const totalRevenue = revenue.reduce((a, b) => a + b.repairs + b.sales, 0);
-  const expensesTotal = Math.round(totalRevenue * 0.28);
-  const cogs = Math.round(totalRevenue * 0.34);
+  // No invented figures: reports stay empty until they are computed on the
+  // server from real sales, repairs and expenses. Stock value is live.
+  const revenue = Array.from({ length: buckets }, (_, i) => ({ label: label(i), repairs: 0, sales: 0 }));
   const counts = new Map<RepairStatus, number>();
   for (const rep of db.repairs) counts.set(rep.status, (counts.get(rep.status) ?? 0) + 1);
   return {
     revenue,
-    totals: { revenue: totalRevenue, cogs, expenses: expensesTotal, net: totalRevenue - cogs - expensesTotal },
-    expensesByCategory: [
-      { category: "Salaires", amount: Math.round(expensesTotal * 0.46) },
-      { category: "Loyer", amount: Math.round(expensesTotal * 0.29) },
-      { category: "Électricité", amount: Math.round(expensesTotal * 0.11) },
-      { category: "Internet & téléphone", amount: Math.round(expensesTotal * 0.06) },
-      { category: "Transport", amount: Math.round(expensesTotal * 0.05) },
-      { category: "Petit matériel", amount: Math.round(expensesTotal * 0.03) },
-    ],
+    totals: { revenue: 0, cogs: 0, expenses: 0, net: 0 },
+    expensesByCategory: [],
     repairsByStatus: [...counts].map(([status, count]) => ({ status, count })),
-    technicians: [
-      { name: "Ibrahim Diarra", completed: 34 * (scale > 1 ? 3 : 1), avgTurnaroundHours: 19 },
-      { name: "Seydou Keïta", completed: 27 * (scale > 1 ? 3 : 1), avgTurnaroundHours: 26 },
-    ],
-    quoteAcceptanceRate: 0.78,
-    avgTurnaroundHours: 22,
-    topProducts: [
-      { name: "Verre trempé 9H", qty: 86, revenue: 172000 },
-      { name: "Coque silicone (assortiment)", qty: 41, revenue: 123000 },
-      { name: "Chargeur rapide 20 W USB-C", qty: 17, revenue: 127500 },
-      { name: "Tecno Spark 10 128 Go", qty: 4, revenue: 340000 },
-      { name: "Câble USB-C 1 m", qty: 29, revenue: 72500 },
-    ],
-    topServices: [
-      { name: "Remplacement d'écran", count: 48, revenue: 1680000 },
-      { name: "Remplacement de batterie", count: 31, revenue: 558000 },
-      { name: "Connecteur de charge", count: 22, revenue: 198000 },
-      { name: "Diagnostic complet", count: 19, revenue: 47500 },
-      { name: "Logiciel & mises à jour", count: 14, revenue: 105000 },
-    ],
+    technicians: [],
+    quoteAcceptanceRate: 0,
+    avgTurnaroundHours: 0,
+    topProducts: [],
+    topServices: [],
     stockValue: (await listProducts()).reduce((sum, p) => sum + p.qtyOnHand * p.avgCost, 0),
   };
 }
