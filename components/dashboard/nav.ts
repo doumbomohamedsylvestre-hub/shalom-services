@@ -23,21 +23,21 @@ const D = "/tableau-de-bord";
 
 export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
-    label: "Atelier",
-    items: [
-      { href: D, label: "Vue d'ensemble", icon: LayoutDashboardIcon },
-      { href: `${D}/reparations`, label: "Réparations", icon: WrenchIcon, permission: { repair: ["read"] }, badge: "unclaimed" },
-      { href: `${D}/clients`, label: "Clients", icon: UsersIcon, permission: { customer: ["read"] } },
-      { href: `${D}/demandes`, label: "Demandes", icon: InboxIcon, permission: { inquiry: ["read"] }, badge: "inquiries" },
-    ],
-  },
-  {
     label: "Boutique",
     items: [
       { href: `${D}/ventes`, label: "Ventes", icon: ShoppingBagIcon, permission: { sale: ["read"] } },
       { href: `${D}/stock`, label: "Stock", icon: BoxesIcon, permission: { inventory: ["read"] } },
       { href: `${D}/fournisseurs`, label: "Fournisseurs", icon: TruckIcon, permission: { supplier: ["read"] } },
       { href: `${D}/depenses`, label: "Dépenses", icon: ReceiptIcon, permission: { expense: ["create"] } },
+    ],
+  },
+  {
+    label: "Atelier",
+    items: [
+      { href: D, label: "Vue d'ensemble", icon: LayoutDashboardIcon },
+      { href: `${D}/reparations`, label: "Réparations", icon: WrenchIcon, permission: { repair: ["read"] }, badge: "unclaimed" },
+      { href: `${D}/clients`, label: "Clients", icon: UsersIcon, permission: { customer: ["read"] } },
+      { href: `${D}/demandes`, label: "Demandes", icon: InboxIcon, permission: { inquiry: ["read"] }, badge: "inquiries" },
     ],
   },
   {
