@@ -129,63 +129,101 @@ export function AddLineButton({
   label?: string;
 }) {
   const [open, setOpen] = useState(false);
+  // "Ligne libre" needs a label before it can exist (the server rejects an
+  // empty one), so it opens a small label + price step instead of adding at once.
+  const [freeLine, setFreeLine] = useState<{ label: string; unitPrice: number } | null>(null);
   const services = useServices();
   const products = useProducts();
   const pick = (line: LineInput) => {
     onAdd(line);
     setOpen(false);
+    setFreeLine(null);
+  };
+  const onOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) setFreeLine(null);
   };
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger render={<Button variant="outline" />}>
         <PlusIcon data-icon="inline-start" />
         {label}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[min(24rem,calc(100vw-2rem))] p-0">
-        <Command filter={searchFilter} loop>
-          <CommandInput placeholder="Rechercher une prestation ou un produit…" />
-          <CommandList className="max-h-80">
-            <CommandEmpty>Aucun résultat.</CommandEmpty>
-            {sources.includes("service") && (
-              <CommandGroup heading="Prestations">
-                {(services.data ?? []).filter((s) => s.active).map((s) => (
-                  <CommandItem key={s.id} value={`service ${s.name}`} onSelect={() => pick({ kind: "service", refId: s.id, label: s.name, qty: 1, unitPrice: s.priceFrom ?? 0, discount: 0 })}>
-                    <WrenchIcon />
-                    <span className="truncate">{s.name}</span>
-                    <span className="ml-auto text-xs text-muted-foreground tabular-nums">{s.priceFrom ? formatXOF(s.priceFrom) : "—"}</span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
-            {sources.includes("product") && (
-              <CommandGroup heading="Produits & pièces">
-                {(products.data ?? [])
-                  .filter((p) => p.active && (!productKinds || productKinds.includes(p.kind)))
-                  .map((p) => (
-                    <CommandItem
-                      key={p.id}
-                      value={`produit ${p.sku} ${p.name} ${p.category}`}
-                      disabled={p.qtyOnHand <= 0}
-                      onSelect={() => pick({ kind: "product", refId: p.id, label: p.name, qty: 1, unitPrice: p.salePrice, discount: 0 })}
-                    >
-                      <PackageIcon />
-                      <span className="truncate">{p.name}</span>
-                      <span className={cn("ml-auto text-xs tabular-nums", p.qtyOnHand <= 0 ? "text-destructive" : "text-muted-foreground")}>
-                        {p.qtyOnHand <= 0 ? "Rupture" : `${p.qtyOnHand} en stock`}
-                      </span>
+        {freeLine ? (
+          <form
+            className="flex flex-col gap-3 p-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const text = freeLine.label.trim();
+              if (text) pick({ kind: "service", label: text, qty: 1, unitPrice: freeLine.unitPrice, discount: 0 });
+            }}
+          >
+            <p className="text-sm font-medium">Ligne libre</p>
+            <Input
+              autoFocus
+              maxLength={120}
+              value={freeLine.label}
+              onChange={(e) => setFreeLine({ ...freeLine, label: e.target.value })}
+              placeholder="Libellé"
+              aria-label="Libellé"
+            />
+            <AmountInput label="Prix unitaire" placeholder="Prix" value={freeLine.unitPrice} onChange={(v) => setFreeLine({ ...freeLine, unitPrice: v })} />
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => setFreeLine(null)}>
+                Retour
+              </Button>
+              <Button type="submit" disabled={!freeLine.label.trim()}>
+                Ajouter
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <Command filter={searchFilter} loop>
+            <CommandInput placeholder="Rechercher une prestation ou un produit…" />
+            <CommandList className="max-h-80">
+              <CommandEmpty>Aucun résultat.</CommandEmpty>
+              {sources.includes("service") && (
+                <CommandGroup heading="Prestations">
+                  {(services.data ?? []).filter((s) => s.active).map((s) => (
+                    <CommandItem key={s.id} value={`service ${s.name}`} onSelect={() => pick({ kind: "service", refId: s.id, label: s.name, qty: 1, unitPrice: s.priceFrom ?? 0, discount: 0 })}>
+                      <WrenchIcon />
+                      <span className="truncate">{s.name}</span>
+                      <span className="ml-auto text-xs text-muted-foreground tabular-nums">{s.priceFrom ? formatXOF(s.priceFrom) : "—"}</span>
                     </CommandItem>
                   ))}
+                </CommandGroup>
+              )}
+              {sources.includes("product") && (
+                <CommandGroup heading="Produits & pièces">
+                  {(products.data ?? [])
+                    .filter((p) => p.active && (!productKinds || productKinds.includes(p.kind)))
+                    .map((p) => (
+                      <CommandItem
+                        key={p.id}
+                        value={`produit ${p.sku} ${p.name} ${p.category}`}
+                        disabled={p.qtyOnHand <= 0}
+                        onSelect={() => pick({ kind: "product", refId: p.id, label: p.name, qty: 1, unitPrice: p.salePrice, discount: 0 })}
+                      >
+                        <PackageIcon />
+                        <span className="truncate">{p.name}</span>
+                        <span className={cn("ml-auto text-xs tabular-nums", p.qtyOnHand <= 0 ? "text-destructive" : "text-muted-foreground")}>
+                          {p.qtyOnHand <= 0 ? "Rupture" : `${p.qtyOnHand} en stock`}
+                        </span>
+                      </CommandItem>
+                    ))}
+                </CommandGroup>
+              )}
+              <CommandSeparator />
+              <CommandGroup>
+                <CommandItem value="ligne libre" onSelect={() => setFreeLine({ label: "", unitPrice: 0 })}>
+                  <PlusIcon />
+                  Ligne libre
+                </CommandItem>
               </CommandGroup>
-            )}
-            <CommandSeparator />
-            <CommandGroup>
-              <CommandItem value="ligne libre" onSelect={() => pick({ kind: "service", label: "", qty: 1, unitPrice: 0, discount: 0 })}>
-                <PlusIcon />
-                Ligne libre
-              </CommandItem>
-            </CommandGroup>
-          </CommandList>
-        </Command>
+            </CommandList>
+          </Command>
+        )}
       </PopoverContent>
     </Popover>
   );
