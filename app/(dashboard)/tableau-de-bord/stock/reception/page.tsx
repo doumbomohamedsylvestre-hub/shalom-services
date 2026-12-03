@@ -36,6 +36,8 @@ export default function StockReceiptPage() {
     validators: { onSubmit: stockReceiptSchema },
     onSubmit: async ({ value }) => {
       await receive.mutateAsync(value);
+      // Routes stay mounted (cacheComponents/Activity): start the next reception blank.
+      form.reset();
       router.push("/tableau-de-bord/stock");
     },
   });

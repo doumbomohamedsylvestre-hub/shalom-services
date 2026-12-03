@@ -46,6 +46,7 @@ export function LoginForm() {
         return;
       }
       toast.success(`Bonjour ${data.user.name.split(" ")[0]} !`);
+      form.reset();
       router.replace(next);
       router.refresh();
     },

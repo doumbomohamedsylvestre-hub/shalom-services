@@ -17,6 +17,7 @@ export function QuickTrack() {
       onSubmit={(e) => {
         e.preventDefault();
         router.push(`${ROUTES.tracking}${code.trim() ? `?code=${encodeURIComponent(code.trim().toUpperCase())}` : ""}`);
+        setCode("");
       }}
     >
       <label htmlFor="quick-track" className="sr-only">

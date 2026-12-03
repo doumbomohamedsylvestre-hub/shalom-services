@@ -49,6 +49,8 @@ export default function NewRepairPage() {
     validators: { onSubmit: repairIntakeSchema },
     onSubmit: async ({ value }) => {
       const repair = await create.mutateAsync(value);
+      // Routes stay mounted (cacheComponents/Activity): start the next intake blank.
+      form.reset();
       router.push(`${D}/${repair.id}?nouveau=1`);
     },
   });

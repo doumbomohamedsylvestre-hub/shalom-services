@@ -2,7 +2,7 @@
 
 import { ArrowLeftIcon, CheckCircle2Icon, MinusIcon, PackageIcon, PlusIcon, PrinterIcon, SearchIcon, ShoppingCartIcon, TrashIcon, XIcon } from "lucide-react";
 import Link from "next/link";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useLayoutEffect, useMemo, useState } from "react";
 import { Money } from "@/components/dashboard/kit";
 import { SearchSelect } from "@/components/search-select";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -59,6 +59,10 @@ export default function PosPage() {
     setDone(null);
   };
 
+  // Routes stay mounted (cacheComponents/Activity): coming back to the till must
+  // not show the previous sale's confirmation.
+  useLayoutEffect(() => () => setDone(null), []);
+
   const submit = () =>
     create.mutate(
       {
@@ -66,7 +70,13 @@ export default function PosPage() {
         lines: cart.map((l) => ({ kind: l.kind, refId: l.refId, label: l.label, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount })),
         payments: payments.filter((p) => p.amount > 0),
       },
-      { onSuccess: (sale) => setDone(sale) },
+      {
+        onSuccess: (sale) => {
+          reset();
+          setQ("");
+          setDone(sale);
+        },
+      },
     );
 
   if (done) {
